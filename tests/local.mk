@@ -742,6 +742,11 @@ all_tests =					\
   tests/install/install-C.sh			\
   tests/install/install-C-selinux.sh		\
   tests/install/install-Z-selinux.sh		\
+  tests/install/link-basic.sh			\
+  tests/install/link-cross-device.sh		\
+  tests/install/link-options.sh			\
+  tests/install/link-paths.sh			\
+  tests/install/link-safety.sh			\
   tests/install/stdin.sh			\
   tests/install/strip-program.sh		\
   tests/install/trap.sh				\

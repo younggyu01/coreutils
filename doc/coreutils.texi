@@ -9944,6 +9944,99 @@ Set the group ownership of installed files or directories to
 @var{group}.  The default is the process's current group.  @var{group}
 may be either a group name or a numeric group ID.
 
+@optItem{install,-l,@w{ }@var{type}}
+@optItemx{install,--link,=@var{type}}
+@cindex links, installing files as
+@cindex installing files as links
+Instead of copying, make each destination a link to its @var{source},
+which must be a regular file or a symbolic link to one.
+The @var{type} of link must be one of the following names or its
+single-letter alias, spelled exactly.  Other abbreviations and
+combinations of letters are not accepted.  The option may be repeated
+if every occurrence specifies the same type.
+
+@table @samp
+@item hard
+@itemx h
+Make a hard link to the file that @var{source} resolves to.
+The source and the destination must be on the same file system.
+
+@item symbolic
+@itemx s
+Make a symbolic link to @var{source} as named on the command line,
+preceded by the name of the current directory if that name is relative.
+The current directory's name is its physical name, as printed by
+@samp{pwd -P}, regardless of the @env{PWD} environment variable.
+Symbolic links and @samp{..} components in @var{source} itself are
+retained, so the new link follows any later change to them.
+
+@item absolute
+@itemx a
+Make a symbolic link to the canonical absolute name of the file
+that @var{source} resolves to.
+
+@item relative
+@itemx r
+Make a symbolic link to that canonical name, expressed relative to
+the directory that contains the new link.  Such links remain valid
+when a directory containing both the link and the file is moved.
+If no relative name can be determined, @command{install} fails rather
+than use an absolute name.
+
+@item mixed
+@itemx m
+Make a hard link as with @samp{hard}.  However, if that fails because
+the source and the destination are on different file systems
+(@code{EXDEV}), make a symbolic link as with @samp{absolute} instead.
+Any other failure to make the hard link is an error, and the file is
+never copied.
+@end table
+
+@cindex dangling symbolic links, and @command{install}
+A link shares the source file rather than copying it.
+The names of a hard link are equivalent: changing the file's data,
+permissions, ownership or timestamps via any of them affects them all,
+and the data remains until the last name is removed.
+A symbolic link merely names its source, so it dangles if the source
+is removed or renamed, and a @samp{symbolic} link changes meaning if
+a symbolic link that it goes through is changed.
+For the same reason @command{install} sets no attributes of a linked
+file, not even the default mode, and rejects the options that would
+do so or that otherwise only make sense for copies:
+@option{-b}, @option{--backup}, @option{-C}, @option{-d},
+@option{-g}, @option{-m}, @option{-o}, @option{-p}, @option{-s},
+@option{-S}, @option{--strip-program}, @option{-Z}, @option{--context}
+and @option{--preserve-context}.
+These are diagnosed before any file or directory is created.
+On a system where SELinux is disabled, the usual warning about an ignored
+@option{--context} or @option{--preserve-context} option can precede
+that diagnostic.
+
+An existing destination is replaced, atomically, only if it is a regular
+file or a symbolic link; a directory or a special file is never replaced.
+It is not replaced if it is the source itself,
+or a symbolic link that the name of a source is resolved through.
+A destination that is already another hard link to the source is left
+as is with @samp{hard} and @samp{mixed}; with the other types this is
+an error, as it is not replaced with a symbolic link.
+If replacing fails, the existing destination is left intact.
+
+With multiple sources, a source that cannot be installed is diagnosed
+and the others are still installed, with a nonzero exit status.
+However, if two sources would be installed under the same name, or one
+source's destination is needed to resolve another source, nothing at all
+is installed.
+
+Leading directories are still created with @option{-D}, but only once
+there is a source that can be installed: a missing or otherwise
+unusable source does not cause directories to be created.
+Directories created before a later failure, such as a failure to
+create the link itself, are not removed.
+
+A source whose canonical absolute name is longer than the system's
+file name length limit (@code{PATH_MAX}) cannot be installed with any
+link type, even if a shorter relative name leads to it.
+
 @optItem{install,-m,@w{ }@var{mode}}
 @optItemx{install,--mode,=@var{mode}}
 @cindex permissions of installed files, setting

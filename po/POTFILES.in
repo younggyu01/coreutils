@@ -74,6 +74,7 @@ src/head.c
 src/hostid.c
 src/hostname.c
 src/id.c
+src/install-link.c
 src/install.c
 src/join.c
 src/kill.c

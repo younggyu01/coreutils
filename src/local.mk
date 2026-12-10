@@ -388,7 +388,9 @@ copy_sources = \
 transform = s/ginstall/install/;/libstdbuf/!$(program_transform_name)
 
 src_ginstall_SOURCES = src/install.c src/prog-fprintf.c $(copy_sources) \
-		       $(selinux_sources)
+		       $(selinux_sources) \
+		       src/install-link.c src/install-link.h \
+		       src/relpath.c src/relpath.h
 
 # This is for the '[' program.  Automake transliterates '[' and '/' to '_'.
 src___SOURCES = src/test.c src/test-lbracket.c

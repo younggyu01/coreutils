@@ -522,6 +522,13 @@ GNU coreutils NEWS                                    -*- outline -*-
   'env' and 'printenv' now support the --quoting-style option
   to control the format of printed environment variables.
 
+  'install' now accepts -l,--link=TYPE to make each destination a link to
+  its source rather than a copy.  TYPE is hard, symbolic, absolute, relative
+  or mixed, or the first letter of one of those.  With 'mixed' a hard link
+  is made, or an absolute symbolic link if the destination is on another
+  file system.  Options that set attributes of the destination, or that
+  strip, compare or back up files, are rejected with --link.
+
   'timeout' now accepts -q,--quiet to suppress its diagnostics.  This supports
   more robust operation in edge cases where standard error might stall.
 

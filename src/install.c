@@ -34,6 +34,7 @@
 #include "fcntl--.h"
 #include "filenamecat.h"
 #include "full-read.h"
+#include "install-link.h"
 #include "mkancesdirs.h"
 #include "mkdir-p.h"
 #include "modechange.h"
@@ -101,6 +102,11 @@ static bool strip_files;
 /* If true, install a directory instead of a regular file. */
 static bool dir_arg;
 
+/* How to install files by linking (-l, --link); the type is LINK_NONE
+   to copy them instead.  This is consulted only by main and by
+   install_file_in_file, so that copying is unaffected.  */
+static struct link_options link_options;
+
 /* Program used to strip binaries, "strip" is default */
 static char const *strip_program = "strip";
 
@@ -124,6 +130,7 @@ static struct option const long_options[] =
   {"debug", no_argument, NULL, DEBUG_OPTION},
   {"directory", no_argument, NULL, 'd'},
   {"group", required_argument, NULL, 'g'},
+  {"link", required_argument, NULL, 'l'},
   {"mode", required_argument, NULL, 'm'},
   {"no-target-directory", no_argument, NULL, 'T'},
   {"owner", required_argument, NULL, 'o'},
@@ -679,6 +686,15 @@ In the 4th form, create all components of the given DIRECTORY(ies).\n\
          set group ownership, instead of process' current group\n\
 "));
       oputs (_("\
+  -l, --link=TYPE\n\
+         instead of copying, make each destination a link to SOURCE;\n\
+         TYPE is 'hard', 'symbolic' (to SOURCE's absolute name),\n\
+         'absolute' (to SOURCE's canonical name), 'relative'\n\
+         (to SOURCE's canonical name relative to the link),\n\
+         or 'mixed' (hard, or absolute across file systems);\n\
+         each can be abbreviated to its first letter\n\
+"));
+      oputs (_("\
   -m, --mode=MODE\n\
          set permission mode (as in chmod), instead of rwxr-xr-x\n\
 "));
@@ -732,6 +748,14 @@ In the 4th form, create all components of the given DIRECTORY(ies).\n\
 
       oputs (HELP_OPTION_DESCRIPTION);
       oputs (VERSION_OPTION_DESCRIPTION);
+      fputs (_("\
+\n\
+With --link, each SOURCE must be a regular file or a symbolic link to one.\n\
+A link shares SOURCE rather than copying it, so no file attributes are set,\n\
+and these options are rejected: -b, --backup, -C, -d, -g, -m, -o, -p, -s,\n\
+-S, --strip-program, -Z, --context and --preserve-context.  An existing\n\
+destination is replaced only if it is a regular file or a symbolic link.\n\
+"), stdout);
       emit_backup_suffix_note ();
       emit_ancillary_info (PROGRAM_NAME);
     }
@@ -740,6 +764,8 @@ In the 4th form, create all components of the given DIRECTORY(ies).\n\
 
 /* Copy file FROM onto file TO aka TO_DIRFD+TO_RELNAME and give TO the
    appropriate attributes.  X gives the command options.
+   If linking was requested, make TO a link to FROM instead,
+   without copying, stripping, or changing any attributes.
    Return true if successful.  */
 
 static bool
@@ -747,6 +773,9 @@ install_file_in_file (char const *from, char const *to,
                       int to_dirfd, char const *to_relname,
                       const struct cp_options *x)
 {
+  if (link_options.type != LINK_NONE)
+    return install_link_one (&link_options, from, to, to_dirfd, to_relname);
+
   struct stat from_sb;
   if (x->preserve_timestamps && stat (from, &from_sb) != 0)
     {
@@ -878,6 +907,12 @@ main (int argc, char **argv)
   char const *target_directory = NULL;
   bool no_target_directory = false;
   bool strip_program_specified = false;
+  /* Whether these options were given, regardless of whether they have
+     any effect on this system.  */
+  bool backup_specified = false;
+  bool suffix_specified = false;
+  bool context_specified = false;
+  bool preserve_context_specified = false;
   char const *scontext = NULL;
   /* set iff kernel has extra selinux system calls */
   selinux_enabled = (0 < is_selinux_enabled ());
@@ -895,13 +930,14 @@ main (int argc, char **argv)
   initial_umask = umask (0);
 
   int optc;
-  while ((optc = getopt_long (argc, argv, "bcCsDdg:m:o:pt:TvS:Z", long_options,
-                              NULL))
+  while ((optc = getopt_long (argc, argv, "bcCsDdg:l:m:o:pt:TvS:Z",
+                              long_options, NULL))
          != -1)
     {
       switch (optc)
         {
         case 'b':
+          backup_specified = true;
           make_backups = true;
           if (optarg)
             version_control_string = optarg;
@@ -937,6 +973,21 @@ main (int argc, char **argv)
         case 'g':
           group_name = optarg;
           break;
+        case 'l':
+          {
+            enum link_type type = link_type_from_arg (optarg);
+            if (type == LINK_NONE)
+              {
+                error (0, 0, _("invalid argument %s for %s"),
+                       quote_n (0, optarg), quote_n (1, "--link"));
+                usage (EXIT_FAILURE);
+              }
+            if (link_options.type != LINK_NONE && link_options.type != type)
+              error (EXIT_FAILURE, 0,
+                     _("multiple conflicting link types specified"));
+            link_options.type = type;
+          }
+          break;
         case 'm':
           specified_mode = optarg;
           break;
@@ -947,6 +998,7 @@ main (int argc, char **argv)
           x.preserve_timestamps = true;
           break;
         case 'S':
+          suffix_specified = true;
           make_backups = true;
           backup_suffix = optarg;
           break;
@@ -961,6 +1013,7 @@ main (int argc, char **argv)
           break;
 
         case PRESERVE_CONTEXT_OPTION:
+          preserve_context_specified = true;
           if (! selinux_enabled)
             {
               error (0, 0, _("WARNING: ignoring --preserve-context; "
@@ -971,6 +1024,7 @@ main (int argc, char **argv)
           use_default_selinux_context = false;
           break;
         case 'Z':
+          context_specified = true;
           if (selinux_enabled)
             {
               /* Disable use of the install(1) specific setdefaultfilecon().
@@ -998,6 +1052,33 @@ main (int argc, char **argv)
         default:
           usage (EXIT_FAILURE);
         }
+    }
+
+  /* A link shares the source rather than copying it, so reject any
+     option that would change the source's contents or attributes, or
+     whose meaning is unclear for links.  Do this before anything in
+     the file system is examined or changed.  */
+  if (link_options.type != LINK_NONE)
+    {
+      char const *incompatible
+        = (dir_arg ? "--directory (-d)"
+           : specified_mode ? "--mode (-m)"
+           : owner_name ? "--owner (-o)"
+           : group_name ? "--group (-g)"
+           : strip_files ? "--strip (-s)"
+           : strip_program_specified ? "--strip-program"
+           : x.preserve_timestamps ? "--preserve-timestamps (-p)"
+           : copy_only_if_needed ? "--compare (-C)"
+           : context_specified ? "--context (-Z)"
+           : preserve_context_specified ? "--preserve-context"
+           : backup_specified ? "--backup (-b)"
+           : suffix_specified ? "--suffix (-S)"
+           : NULL);
+      if (incompatible)
+        error (EXIT_FAILURE, 0, _("cannot combine --link (-l) with %s"),
+               incompatible);
+      link_options.verbose = x.verbose;
+      link_options.debug = x.debug;
     }
 
   /* Check for invalid combinations of arguments. */
@@ -1110,6 +1191,25 @@ main (int argc, char **argv)
     }
 
   int exit_status = EXIT_SUCCESS;
+
+  if (link_options.type != LINK_NONE)
+    {
+      /* Examine all operands before creating any directory or link.
+         FILE's operands that cannot be installed are diagnosed and
+         dropped here.  */
+      int n_sources = target_directory ? n_files : 1;
+      int n_ok = install_link_preflight (&link_options, n_sources, file,
+                                         target_directory, target_dirfd,
+                                         target_directory ? NULL : file[1]);
+      if (n_ok <= 0)
+        return EXIT_FAILURE;
+      if (n_ok < n_sources)
+        {
+          exit_status = EXIT_FAILURE;
+          n_files = n_ok;
+        }
+    }
+
   if (dir_arg)
     exit_status = savewd_process_files (n_files, file, process_dir, &x);
   else
