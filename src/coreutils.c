@@ -45,27 +45,41 @@
 #define AUTHORS \
   proper_name ("Alex Deymo")
 
-enum { LIST_OPTION = CHAR_MAX + 1 };
+enum
+{
+  LIST_OPTION = CHAR_MAX + 1,
+  COUNT_OPTION,
+  SEARCH_OPTION,
+  INFO_OPTION
+};
 
 static struct option const long_options[] =
 {
   {"list", no_argument, NULL, LIST_OPTION},
+  {"count", no_argument, NULL, COUNT_OPTION},
+  {"search", required_argument, NULL, SEARCH_OPTION},
+  {"info", required_argument, NULL, INFO_OPTION},
   {GETOPT_HELP_OPTION_DECL},
   {GETOPT_VERSION_OPTION_DECL},
   {NULL, 0, NULL, 0}
 };
 
-/* Print the program names separated by SEP, wrapping at 80 columns for ' '.  */
-static void
-list_programs (char sep)
-{
-  static char const names[] =
+/* The names of the built-in programs, each followed by a null byte,
+   and an empty name at the end.  --list, --count, --search and --info
+   all read this one table, so they always agree.  */
+static char const program_names[] =
 #ifdef SINGLE_BINARY
 # define SINGLE_BINARY_PROGRAM(prog_name_str, main_name) prog_name_str "\0"
 # include "coreutils.h"
 # undef SINGLE_BINARY_PROGRAM
 #endif
-    "";
+  "";
+
+/* Print the program names separated by SEP, wrapping at 80 columns for ' '.  */
+static void
+list_programs (char sep)
+{
+  char const *names = program_names;
 
   size_t width = 0;
   for (char const *p = names; *p; )
@@ -86,6 +100,43 @@ list_programs (char sep)
     putchar ('\n');
 }
 
+/* Return the number of built-in programs.  */
+static size_t
+count_programs (void)
+{
+  size_t count = 0;
+  for (char const *p = program_names; *p; p += strlen (p) + 1)
+    count++;
+  return count;
+}
+
+/* Return true if NAME is exactly the name of a built-in program,
+   as printed by --list.  */
+static bool
+search_program (char const *name)
+{
+  for (char const *p = program_names; *p; p += strlen (p) + 1)
+    if (streq (p, name))
+      return true;
+  return false;
+}
+
+/* Print what is known about the program NAME, which is only whether
+   it is built in.  Return true if it is.  */
+static bool
+print_program_info (char const *name)
+{
+  bool found = search_program (name);
+  if (found)
+    {
+      printf (_("Program: %s\n"), name);
+      fputs (_("Status: available\n"), stdout);
+    }
+  else
+    printf (_("Program not found: %s\n"), quotef (name));
+  return found;
+}
+
 void
 usage (int status)
 {
@@ -103,6 +154,20 @@ Execute the PROGRAM_NAME built-in program with the given PARAMETERS.\n\
       oputs (_("\
       --list\n\
          list supported programs, one per line\n\
+"));
+      oputs (_("\
+      --count\n\
+         print the number of supported programs\n\
+"));
+      oputs (_("\
+      --search=NAME\n\
+         print whether NAME is a supported program;\n\
+         exit with status 1 if it is not\n\
+"));
+      oputs (_("\
+      --info=NAME\n\
+         print the name and status of the supported program NAME;\n\
+         exit with status 1 if it is not supported\n\
 "));
       oputs (HELP_OPTION_DESCRIPTION);
       oputs (VERSION_OPTION_DESCRIPTION);
@@ -230,11 +295,26 @@ main (int argc, char **argv)
   atexit (close_stdout);
 
   bool list = false;
+  /* COUNT_OPTION, SEARCH_OPTION or INFO_OPTION, and its argument.  */
+  int query = 0;
+  char const *query_name = NULL;
   while ((optc = getopt_long (argc, argv, "", long_options, NULL)) != -1)
     switch (optc)
       {
       case LIST_OPTION:
+        if (query)
+          goto query_conflict;
         list = true;
+        break;
+
+      case COUNT_OPTION:
+      case SEARCH_OPTION:
+      case INFO_OPTION:
+        /* Only --list and --count may be repeated.  */
+        if (list || (query && (query != optc || optarg)))
+          goto query_conflict;
+        query = optc;
+        query_name = optarg;
         break;
 
       case_GETOPT_HELP_CHAR;
@@ -251,5 +331,35 @@ main (int argc, char **argv)
       return EXIT_SUCCESS;
     }
 
+  if (query && optind < argc)
+    {
+      error (0, 0, _("extra operand %s"), quote (argv[optind]));
+      usage (EXIT_FAILURE);
+    }
+
+  switch (query)
+    {
+    case COUNT_OPTION:
+      printf ("%zu\n", count_programs ());
+      return EXIT_SUCCESS;
+
+    case SEARCH_OPTION:
+      if (search_program (query_name))
+        {
+          printf (_("%s: available\n"), query_name);
+          return EXIT_SUCCESS;
+        }
+      printf (_("%s: not available\n"), quotef (query_name));
+      return EXIT_FAILURE;
+
+    case INFO_OPTION:
+      return print_program_info (query_name) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
+  usage (EXIT_FAILURE);
+
+ query_conflict:
+  error (0, 0, _("only one of --list, --count, --search or --info"
+                 " may be specified"));
   usage (EXIT_FAILURE);
 }

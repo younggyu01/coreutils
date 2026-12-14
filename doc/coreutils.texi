@@ -1701,7 +1701,34 @@ The program accepts the following options.  Also see @ref{Common options}.
 @optItem{coreutils,--list,}
 The @option{--list} option prints the names of the supported programs,
 one per line.
+
+@optItem{coreutils,--count,}
+Print the number of supported programs, which is the number of lines
+that @option{--list} prints.
+
+@optItem{coreutils,--search,=@var{name}}
+If @var{name} is exactly one of the names printed by @option{--list},
+print @samp{@var{name}: available} and exit with status zero.
+Otherwise print @samp{@var{name}: not available}
+and exit with status 1.
+Names are compared byte for byte, so prefixes and names
+differing in case are not found.
+
+@optItem{coreutils,--info,=@var{name}}
+Like @option{--search}, but print the name and status on separate
+lines as @samp{Program: @var{name}} and @samp{Status: available},
+or print @samp{Program not found: @var{name}}.
+No other information about the program is printed.
 @end table
+
+Only one of these options may be given, although @option{--list}
+and @option{--count} may be repeated.  @option{--count},
+@option{--search} and @option{--info} accept no operands.
+These options print to standard output, even when a name is not found;
+a name that is not found is quoted if necessary.
+When @command{coreutils} is built without @option{--enable-single-binary}
+it contains no programs, so @option{--list} prints nothing,
+@option{--count} prints @samp{0} and no name is found.
 
 The @command{coreutils} command is not installed by default, so
 portable scripts should not rely on its existence.

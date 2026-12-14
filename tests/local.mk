@@ -322,6 +322,7 @@ all_tests =					\
   tests/chcon/chcon-fail.sh			\
   tests/chcon/traversal-missing.sh		\
   tests/misc/coreutils.sh			\
+  tests/misc/coreutils-discovery.sh		\
   tests/cut/cut.pl				\
   tests/cut/mb-non-utf8.sh			\
   tests/cut/mb-short-read.sh			\

@@ -518,6 +518,9 @@ GNU coreutils NEWS                                    -*- outline -*-
   The multi-call binary now accepts 'coreutils PROGRAM [ARG]...'
   to explicitly invoke PROGRAM.  Also the multi-call binary accepts
   the '--list' option to list the built-in programs, one per line.
+  The new '--count' option prints how many programs are built in,
+  and '--search=NAME' and '--info=NAME' report whether the program
+  NAME is built in, exiting with status 1 if it is not.
 
   'env' and 'printenv' now support the --quoting-style option
   to control the format of printed environment variables.
